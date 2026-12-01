@@ -1,7 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readFileSync, rmSync } = require('node:fs');
-const { execSync } = require('node:child_process');
+const { mkdtempSync, readFileSync, rmSync } = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
 
 const { buildEndpointMatrixArtifact } = require('../src/aps/endpoint-matrix.ts');
 
@@ -16,10 +18,15 @@ test('buildEndpointMatrixArtifact creates stable sorted output', () => {
   assert.equal(artifact.summary.byCachePolicy.none, 1);
 });
 
-test('endpoint matrix script generates json artifact', () => {
-  rmSync('artifacts/endpoint-matrix.json', { force: true });
-  execSync('pnpm endpoint:matrix', { stdio: 'pipe' });
-  const artifact = JSON.parse(readFileSync('artifacts/endpoint-matrix.json', 'utf8'));
+test('endpoint matrix script generates json artifact', (t) => {
+  const outputDirectory = mkdtempSync(join(tmpdir(), 'agents-endpoint-matrix-'));
+  t.after(() => rmSync(outputDirectory, { recursive: true, force: true }));
+  const outputPath = join(outputDirectory, 'endpoint-matrix.json');
+  execFileSync(process.execPath, ['scripts/generate-endpoint-matrix.mjs'], {
+    stdio: 'pipe',
+    env: { ...process.env, ENDPOINT_MATRIX_OUTPUT: outputPath },
+  });
+  const artifact = JSON.parse(readFileSync(outputPath, 'utf8'));
   assert.equal(artifact.schemaVersion, '1.0');
   assert.equal(artifact.generatedBy, 'skygrid-auto-drill');
   assert.ok(Array.isArray(artifact.rows));
