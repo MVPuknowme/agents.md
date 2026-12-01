@@ -5,26 +5,54 @@ on:
     branches: [main, work]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v3
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v3
+        uses: actions/checkout@v6
         with:
-          version: 10.23.0
-          run_install: true
+          persist-credentials: false
+
+      - name: Record repository and branch locations
+        env:
+          SOURCE_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          source_branch="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          target_branch="${GITHUB_BASE_REF:-not-a-pull-request}"
+          checked_commit="$(git rev-parse HEAD)"
+          {
+            printf '## Source location\n\n'
+            printf -- '- Repository: `%s`\n' "$GITHUB_REPOSITORY"
+            printf -- '- Event ref: `%s`\n' "$GITHUB_REF"
+            printf -- '- Source branch: `%s`\n' "$source_branch"
+            printf -- '- Target branch: `%s`\n' "$target_branch"
+            printf -- '- Source commit: `%s`\n' "$SOURCE_HEAD_SHA"
+            printf -- '- Tested checkout: `%s`\n' "$checked_commit"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 24.x
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
+          package-manager-cache: false
+
+      - name: Validate package manifest
+        run: node -e "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8'))"
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          run_install: false
+          cache: true
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Run lint
         run: pnpm run lint

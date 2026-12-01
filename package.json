@@ -2,18 +2,20 @@
   "name": "agents.md",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@11.28.13",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
     "lint": "tsc --noEmit",
-    "test": "node --test tests/aps-preflight.test.cjs tests/endpoint-matrix.test.cjs tests/auto-drill-selector.test.cjs tests/pacific-heart-ingest.test.cjs tests/runtime-proof-lane.test.cjs tests/web3-onramp.test.cjs tests/resource-activation-draft.test.cjs",
+    "test": "node --test tests/*.test.cjs",
     "endpoint:matrix": "node scripts/generate-endpoint-matrix.mjs",
     "test.config": "node --test tests/web3-onramp.test.cjs tests/endpoint-matrix.test.cjs",
     "preflight:interference": "node --test tests/preflight-ledger.test.cjs tests/web3-onramp.test.cjs",
     "validator:health": "node scripts/validate-web3-health.cjs"
-    "test": "node --test tests/aps-preflight.test.cjs tests/endpoint-matrix.test.cjs tests/resource-activation-draft.test.cjs",
-    "endpoint:matrix": "node scripts/generate-endpoint-matrix.mjs"
   },
   "dependencies": {
     "@tailwindcss/postcss": "4.1.11",
