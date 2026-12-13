@@ -24,7 +24,7 @@
     }
   },
   "include": [
-    "next-env.d.ts",
+    "next-env.env/.mvpuknowme.ts",
     "**/*.ts",
     "**/*.tsx"
   ],
