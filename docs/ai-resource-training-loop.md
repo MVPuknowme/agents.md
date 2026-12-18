@@ -21,7 +21,7 @@ without explicit operator approval.
 | Linear | Execution tracker, blockers, readiness gates, and operator approval record. | Approval must be explicit before any cutover or activation step. |
 | Airtable | Operator dashboard and route-status view. | Dashboard state is advisory unless backed by proof artifacts. |
 | Postman/Newman | Required-route validation and proof packet generation. | Failed or missing checks keep protected mode active. |
-| Vercel | Public advisory runtime and primary edge lane. | Health must be proven before it is marked healthy. |
+| Next.js origin | Public advisory runtime and primary edge lane. | Health must be proven before it is marked healthy. |
 | AWS | Fallback health mirror. | Mirror failures are advisory signals, not automatic cutover commands. |
 | Web3/Base | Quote/status advisory lane. | No swaps, transfers, signing, staking, or payment execution. |
 
@@ -31,7 +31,7 @@ The training loop tracks these routes as the minimum proof surface:
 
 | Route | Expected behavior |
 | --- | --- |
-| `/` | Public runtime manifest with resource, route, gate, and guardrail metadata. |
+| `/` | Runtime manifest for JSON clients. Browsers requesting HTML receive the website. |
 | `/health.json` | Short-cache public health status for the advisory runtime. |
 | `/highway` | Advisory failover-expressway status. |
 | `/api/highway/status` | Machine-readable protected-standby highway status. |
@@ -49,7 +49,7 @@ The training loop tracks these routes as the minimum proof surface:
 
 | Gate | Required proof before clearing |
 | --- | --- |
-| Primary Vercel lane healthy | Vercel deployment or runtime health evidence. |
+| Primary origin healthy | Origin deployment or runtime health evidence. |
 | Postman/Newman route checks pass | Newman run covering every required route. |
 | AWS mirror health pass | AWS health mirror response captured in the proof packet. |
 | Advisory language confirmed | Public copy and route payloads avoid execution or cutover claims. |
@@ -64,7 +64,7 @@ approval, and keeps payment/device activation disabled.
 ## Operator runbook
 
 1. Confirm the source commit and this document are in sync with the Linear issue.
-2. Run the required-route Postman/Newman proof lane against the target Vercel URL.
+2. Run the required-route Postman/Newman proof lane against the approved HTTPS origin or local test server.
 3. Capture AWS mirror health evidence and attach it to the proof packet.
 4. Review public copy and route payloads for advisory-only language.
 5. Record operator approval and Sentinel review before changing any protected-mode status.
@@ -74,5 +74,5 @@ approval, and keeps payment/device activation disabled.
 ## Rollback path
 
 Rollback is the safe default. Revert the route/config commit or redeploy the last known-good
-Vercel deployment, keep `/health.json` short-cached, and leave connected-resource dashboards
+Next.js build, keep `/health.json` short-cached, and leave connected-resource dashboards
 in advisory/protected mode until the required proof packet is regenerated and approved.

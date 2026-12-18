@@ -48,3 +48,11 @@ test('highway postman manifest includes every MVP-64 required route', () => {
   }
   assert.ok(payload.requiredRoutes.includes('/api/stripe/device-link'));
 });
+
+test('local health leaves primary and AWS readiness pending until external proof', () => {
+  const health = runtime.route('/health.json');
+  assert.equal(health.ok, true);
+  for (const gate of ['primary_origin', 'aws_mirror_health']) {
+    assert.equal(health.readinessGates.find(g => g.gate === gate)?.status, 'pending_external_proof');
+  }
+});
