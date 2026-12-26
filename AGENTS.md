@@ -1,4 +1,4 @@
-# Agent instructions for MVPuknowme/agents.md
+# Agent instructions for MVPuknowme/agents.sh
 
 ## Start with the right repository
 
