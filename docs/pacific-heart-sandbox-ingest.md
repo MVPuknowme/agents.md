@@ -1,5 +1,11 @@
 # Pacific Heart sandbox emergency ingest
 
+Current compatibility boundary: `runPacificHeartSandboxFlow` now returns fixed
+403/HOLD before inspecting any caller payload or options, even when valid. The
+older 202/400 flow evidence below is historical. See
+[the current privacy boundary](pacific-heart-privacy-boundary.md) for the separate
+private-fixture simulation and unchanged direct helper contracts.
+
 This sandbox flow defines the minimum Pacific Heart emergency payload path into SKYGRID Protocol (skygrid-protocol.net) without adding a live public medical-data workload to the website front door.
 
 ## Sandbox flow boundary
@@ -127,9 +133,11 @@ dashboard or handoff builders, render a dashboard, queue a message, dispatch a
 responder, persist an incident, or authenticate a captured source incident.
 Routing and dashboard stages explicitly report `not_performed`. Readiness is
 always `HOLD`, execution flags are false, and the u=2 release acknowledgment
-count remains zero. The original normalization, priority, sandbox-flow and
+count remains zero. The original normalization, priority and
 handoff helpers retain their existing behavior and may contain input values in
-their returned objects; those objects are not the new audit format.
+their returned objects; those objects are not the new audit format. The selected
+sandbox-flow orchestrator now follows the MVP58 privacy gate linked above;
+its earlier raw-output contract is historical.
 
 The new audit metadata uses fixed fields: structural presence flags and a fixed
 list of recognized vital names. It omits input identifiers, exact input times,
@@ -155,8 +163,9 @@ alias is treated as missing and hidden optional arrays cannot reach the
 normalizer. The private projection may contain sensitive values and must not be
 logged or copied into evidence. Limit failures produce constant metadata and
 never fall back to reading the original input. These limits apply to this new
-wrapper, not to direct calls to the preserved normalizer or sandbox-flow
-helpers. The wrapper expects locally supplied JSON-like data; it is not a
+wrapper, not to direct calls to the preserved normalizer or clinical object
+builders. The selected sandbox-flow entry now withholds before any inspection.
+The wrapper expects locally supplied JSON-like data; it is not a
 security membrane for hostile JavaScript proxies or modified global builtins,
 and cannot undo the cost of a caller's earlier parsing/allocation.
 The budgets bound visited fields, projection allocation and subsequent
