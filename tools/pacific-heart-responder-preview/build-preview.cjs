@@ -1,12 +1,16 @@
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
-const { sandboxPayload } = require('../../src/emergency/pacific-heart-ingest');
-const { buildResponderPreview } = require('../../src/emergency/pacific-heart-responder-preview');
+const { runPacificHeartSyntheticReview } = require('../../src/emergency/pacific-heart-synthetic-review');
 
 function buildPreviewDocument() {
   // There is intentionally no external input, URL, upload or patient-file path.
-  // Only the checked-in synthetic sandbox fixture enters this local document.
-  const model = buildResponderPreview(sandboxPayload);
+  // These literal controls simulate a local review only. Actual source,
+  // consent/operator authority and release remain unverified and HOLD.
+  const review = runPacificHeartSyntheticReview({
+    consent: 'simulate_consent', operatorReview: 'simulate_review', emergencyOverride: 'not_requested',
+  });
+  if (!review.preview) throw new Error('fixed_synthetic_preview_withheld');
+  const model = review.preview;
   const encoded = JSON.stringify(model).replace(/[<>&\u2028\u2029]/g, character =>
     `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`);
   const renderer = readFileSync(join(__dirname, 'render.js'), 'utf8');

@@ -74,25 +74,17 @@ test('buildSkyGridHandoff creates deterministic lane metadata', () => {
   assert.equal(handoff.event.eventId, sandboxPayload.eventId);
 });
 
-test('integration path ingests event, renders dashboard result, and prepares responder handoff evidence', () => {
+test('default sandbox flow withholds caller data before schema validation or downstream construction', () => {
   const observedAt = '2026-05-29T13:45:00.000Z';
   const result = runPacificHeartSandboxFlow(sandboxPayload, { observedAt });
 
-  assert.equal(result.ok, true);
-  assert.equal(result.endpoint, SANDBOX_ENDPOINT);
-  assert.equal(result.statusCode, 202);
-  assert.equal(result.ingestion.handoff.state, 'accepted_for_processing');
-  assert.equal(result.dashboardResult.status, 'visible_for_dispatch_review');
-  assert.equal(result.dashboardResult.priority, 'high');
-  assert.equal(result.responderHandoff.status, 'ready_for_operator_review');
-  assert.deepEqual(result.evidence, {
-    timestamp: observedAt,
-    endpoint: SANDBOX_ENDPOINT,
-    statusCode: 202,
-    dashboardResult: 'visible_for_dispatch_review',
-    responderHandoff: 'ready_for_operator_review',
-    eventId: sandboxPayload.eventId,
-  });
+  assert.equal(result.ok, false);
+  assert.equal(result.statusCode, 403);
+  assert.equal(result.schemaValidation, 'not_evaluated');
+  assert.equal(result.productionReadiness, 'HOLD');
+  for (const field of ['ingestion', 'dashboardResult', 'responderHandoff', 'endpoint', 'observedAt', 'evidence']) assert.equal(Object.hasOwn(result, field), false);
+  assert.equal(JSON.stringify(result).includes(sandboxPayload.patientId), false);
+  assert.equal(JSON.stringify(result).includes(observedAt), false);
 });
 
 // Additional audit tests use invented values only; they are not clinical records.

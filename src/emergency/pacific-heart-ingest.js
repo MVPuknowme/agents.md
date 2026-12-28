@@ -274,48 +274,10 @@ function buildSkyGridHandoff(payload) {
   };
 }
 
-function runPacificHeartSandboxFlow(payload, options = {}) {
-  const observedAt = normalizeIsoTimestamp(options.observedAt) ?? new Date().toISOString();
-  const endpoint = options.endpoint ?? SANDBOX_ENDPOINT;
-  const validation = validatePacificHeartPayload(payload);
-
-  if (!validation.ok) {
-    return {
-      ok: false,
-      endpoint,
-      statusCode: 400,
-      observedAt,
-      error: validation.error,
-      evidence: {
-        timestamp: observedAt,
-        endpoint,
-        statusCode: 400,
-        dashboardResult: 'not_rendered_validation_failed',
-      },
-    };
-  }
-
-  const handoff = buildSkyGridHandoff(validation.event);
-  const dashboardResult = buildDashboardResult(validation.event);
-  const responderHandoff = buildResponderHandoff(validation.event, dashboardResult);
-
-  return {
-    ok: true,
-    endpoint,
-    statusCode: 202,
-    observedAt,
-    ingestion: handoff,
-    dashboardResult,
-    responderHandoff,
-    evidence: {
-      timestamp: observedAt,
-      endpoint,
-      statusCode: 202,
-      dashboardResult: dashboardResult.status,
-      responderHandoff: responderHandoff.status,
-      eventId: validation.event.eventId,
-    },
-  };
+function runPacificHeartSandboxFlow(_payload, _options = {}) {
+  // Authority is not configured. Do not inspect caller data/options, normalize
+  // them, or construct input-valued downstream objects before this boundary.
+  return buildPrivacyHold();
 }
 
 const sandboxPayload = {
@@ -346,6 +308,7 @@ const sandboxPayload = {
 // and handoff functions above. This metadata is not a clinical-data store.
 const { randomUUID } = require('node:crypto');
 const { inspectReplayPayload, MAX_STRING_BYTES } = require('./pacific-heart-replay-guard');
+const { buildPrivacyHold } = require('./pacific-heart-privacy-policy');
 const AUDIT_SCHEMA_VERSION = 'pacific-heart-audit-v2';
 const PRODUCTION_AUDIT_RISKS = Object.freeze([
   'in_memory_metadata_is_not_an_immutable_audit_store',
