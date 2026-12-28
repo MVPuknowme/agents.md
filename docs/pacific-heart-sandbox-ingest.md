@@ -1,13 +1,25 @@
 # Pacific Heart sandbox emergency ingest
 
-This sandbox route defines the minimum Pacific Heart emergency payload ingestion path into SkyGrid.
+This sandbox flow defines the minimum Pacific Heart emergency payload path into SKYGRID Protocol (skygrid-protocol.net) without adding a live public medical-data workload to the website front door.
 
-## Endpoint
+## Sandbox flow boundary
 
-- `GET /api/emergency/pacific-heart/ingest` returns the sandbox request shape and response contract.
-- `POST /api/emergency/pacific-heart/ingest` validates payload shape and submits an initial SkyGrid handoff packet.
+The executable flow is implemented as a local validation module and test path:
 
-## Example sandbox request
+1. normalize the inbound Pacific Heart emergency event schema,
+2. validate required emergency fields and vitals,
+3. build a SKYGRID Protocol sandbox ingestion handoff,
+4. render the dispatcher dashboard result object,
+5. prepare a responder handoff packet for operator review,
+6. return evidence with timestamp, endpoint, status code, dashboard result, responder handoff status, and event id.
+
+The sandbox endpoint identifier used in evidence is `/sandbox/pacific-heart/events`. It is a validation identifier for the tested flow, not a claim that a production medical ingest endpoint is deployed.
+
+## Supported inbound schemas
+
+The normalizer accepts both the existing camelCase sandbox shape and a Pacific Heart-style nested snake_case shape.
+
+### CamelCase sandbox request
 
 ```json
 {
@@ -18,44 +30,156 @@ This sandbox route defines the minimum Pacific Heart emergency payload ingestion
   "vitals": {
     "heartRateBpm": 134,
     "bloodPressureSystolic": 162,
-    "bloodPressureDiastolic": 96
+    "bloodPressureDiastolic": 96,
+    "glucoseMgDl": 118
   },
   "alerts": ["tachycardia_detected", "hypertension_stage_2"],
   "location": {
     "lat": 45.5132,
-    "lng": -122.6784
+    "lng": -122.6784,
+    "label": "sandbox-scene"
+  },
+  "medicalContext": {
+    "conditions": ["hypertension"],
+    "medications": ["demo-medication-record"],
+    "allergies": ["demo-allergy-record"]
+  }
+}
+```
+
+### Nested snake_case sandbox request
+
+```json
+{
+  "event": {
+    "event_id": "ph_evt_snake_001",
+    "patient_id": "ph_patient_demo_002",
+    "event_type": "diabetic_crisis",
+    "occurred_at": "2026-05-28T00:02:03Z",
+    "vitals": {
+      "heart_rate_bpm": "108",
+      "blood_pressure_systolic": "146",
+      "blood_pressure_diastolic": 91,
+      "glucose_mg_dl": "54",
+      "spo2": "97"
+    },
+    "alerts": [" hypoglycemia_detected ", "diabetic_crisis"],
+    "location": {
+      "latitude": "43.72973",
+      "longitude": "-121.531512",
+      "scene": "sandbox driveway scene"
+    }
+  },
+  "medical": {
+    "conditions": ["type 1 diabetes"],
+    "medications": ["insulin"],
+    "allergies": ["penicillin"]
   }
 }
 ```
 
 ## Response behavior
 
-- `202` with `accepted: true` for valid payloads.
-- `400` with `accepted: false` and validation error for malformed payloads.
-- `405` for unsupported methods.
+- `202` with `ok: true` for valid sandbox payloads.
+- `400` with `ok: false` and validation error for malformed sandbox payloads.
+- Dispatcher dashboard status: `visible_for_dispatch_review`.
+- Responder handoff status: `ready_for_operator_review`.
 
-## Initial SkyGrid handoff definition
+## SKYGRID Protocol handoff definition
 
-The endpoint emits a handoff packet with:
+The ingestion packet emits a bounded handoff with:
 
 - `lane`: `skygrid-emergency-intake-sandbox`
 - `handoff.queue`: `skygrid.emergency.ingest`
 - `handoff.mode`: `operator-reviewed`
 - `handoff.state`: `accepted_for_processing`
 
-This keeps intake proof-first and bounded to sandbox processing.
+## MVP-62 validation evidence
 
-## Responder-facing emergency summary
+Local sandbox evidence captured by the integration test:
 
-- `GET /api/emergency/pacific-heart/responder-summary` returns the responder sandbox view derived from the checked-in Pacific Heart sandbox event.
-- `POST /api/emergency/pacific-heart/responder-summary` validates the supplied normalized event, builds the SkyGrid handoff packet, and returns the responder summary only when validation passes.
+```json
+{
+  "timestamp": "2026-05-29T13:45:00.000Z",
+  "endpoint": "/sandbox/pacific-heart/events",
+  "statusCode": 202,
+  "dashboardResult": "visible_for_dispatch_review",
+  "responderHandoff": "ready_for_operator_review",
+  "eventId": "ph_evt_20260527_001"
+}
+```
 
-The responder summary is intentionally narrower than the intake handoff. It exposes only pre-arrival context needed for a safe sandbox responder view:
+Verification run on 2026-05-29 UTC:
 
-- event ID, event type, and occurrence time;
-- sandbox alert labels;
-- heart rate and blood pressure values;
-- sandbox coordinate when present;
-- short pre-arrival notes that instruct responders to confirm in the field.
+- `pnpm install --frozen-lockfile` passed.
+- `pnpm run lint` passed.
+- `pnpm test` passed with the Pacific Heart normalization unit tests and end-to-end sandbox integration test.
+- `pnpm dev` plus `curl -i http://127.0.0.1:3000/health.json` returned `HTTP/1.1 200 OK` for local front-door smoke coverage.
 
-The privacy gate explicitly excludes patient identifiers, full chart data, contact details, insurance details, and autonomous treatment instructions. The sandbox responder view is marked `operatorReviewRequired: true` so the public proof flow stays bounded to validated test data and supervised emergency workflow language.
+This evidence demonstrates the sandbox validation path only. It does not claim live emergency dispatch authority, production Pacific Heart integration, or a deployed medical ingest endpoint.
+
+## MVP-63 offline audit and modeled replay
+
+`buildSandboxIncidentEvidence(payload)` adds an in-memory audit trail and a
+reviewable model of the validation sequence. It calls the existing normalizer
+and validator on a bounded projection of the input. It does not call the
+dashboard or handoff builders, render a dashboard, queue a message, dispatch a
+responder, persist an incident, or authenticate a captured source incident.
+Routing and dashboard stages explicitly report `not_performed`. Readiness is
+always `HOLD`, execution flags are false, and the u=2 release acknowledgment
+count remains zero. The original normalization, priority, sandbox-flow and
+handoff helpers retain their existing behavior and may contain input values in
+their returned objects; those objects are not the new audit format.
+
+The new audit metadata uses fixed fields: structural presence flags and a fixed
+list of recognized vital names. It omits input identifiers, exact input times,
+numeric values, freeform strings, arbitrary property names and patient hashes.
+This is an omission policy, not a claim of certified deidentification or
+PHI-free data. Generated trace IDs are random observation identifiers, unrelated
+to patient or incident fields. Generated observation timestamps and sequence
+links support local review, but provide no durable storage, immutable logging,
+source authenticity, captured-incident identity or real replay guarantee.
+Caller-supplied audit trails and observation-time options are ignored.
+
+`inspectReplayPayload` bounds the added offline wrapper before normalization:
+16,384 structural bytes, depth 8 (root depth 0), 256 visited values, 32 enumerable
+own keys per record, 16 array entries and 512 UTF-8 bytes per key or string.
+Structural bytes count the visited projection's JSON punctuation, keys and
+primitive values; they are not a wire-size or parser-memory measurement.
+Nonfinite numbers, cycles, custom prototypes, enumerable accessors, sparse
+arrays, enumerable non-index array properties and dangerous property names are
+rejected with fixed errors. Arrays must contain dense enumerable own data
+indices. Only enumerable own data fields
+enter fresh records/arrays. Hidden fields are omitted, so a hidden required
+alias is treated as missing and hidden optional arrays cannot reach the
+normalizer. The private projection may contain sensitive values and must not be
+logged or copied into evidence. Limit failures produce constant metadata and
+never fall back to reading the original input. These limits apply to this new
+wrapper, not to direct calls to the preserved normalizer or sandbox-flow
+helpers. The wrapper expects locally supplied JSON-like data; it is not a
+security membrane for hostile JavaScript proxies or modified global builtins,
+and cannot undo the cost of a caller's earlier parsing/allocation.
+The budgets bound visited fields, projection allocation and subsequent
+normalization; JavaScript's own enumeration of a prebuilt object can perform
+work before the loop reaches a rejection. No total CPU or memory guarantee is
+made for arbitrary enormous objects supplied by a local caller.
+
+This repair is based on current main `fbdad4a98c7b0066b9a82444d7cf5b3ddf8f2ccc`.
+It preserves that base's deleted ingest API route, adds no public replay route,
+and preserves `.env*` ignore rules, runtime/package configuration and workflows.
+The earlier PR's HTTP body/quota design is outside this offline repair. The
+front-door endpoint matrix does not cover these helpers or establish API
+deployment. The existing CI `pnpm test` wildcard selects the Pacific Heart
+regressions without a new workflow or deployment step.
+
+Run the focused offline regressions with:
+
+```sh
+node --test tests/pacific-heart-ingest.test.cjs
+```
+
+The regression additions use invented canaries only. They verify omission and
+rejection behavior, exact/over input budgets, alias observations, hidden/getter
+boundaries, independent trace IDs and explicit modeled/HOLD status. They do not
+establish a production medical integration, access/retention controls, live
+handoff, public API availability or deployment evidence.

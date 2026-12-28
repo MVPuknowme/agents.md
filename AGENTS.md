@@ -1,228 +1,53 @@
-# AGENTS Guidelines for This Repository
+# Agent instructions for MVPuknowme/agents.sh
 
-This repository contains the SKYGRID / Aura-Core public front door built with Next.js.
-It is a public-facing website and proof surface, not a wallet executor, exchange bot,
-or hidden compute client.
+## Start with the right repository
 
-Agents working in this repo must preserve three priorities:
+This repository is Michael Vincent Patrick's `MVPuknowme/agents.md` fork. Its default branch is `main`. The SKYGRID/Aura-Core implementation lives in the separate `MVPuknowme/Aura-core` repository, whose default branch is `MVPuknowme`.
 
-1. keep the website deployable,
-2. keep dependency and lockfile proof clean,
-3. keep public claims aligned with verified evidence.
+Read [the project and branch locations](docs/project-locations.md) before choosing a checkout. Read [the December 1 activity record](docs/updates/2026-12-01.md) for the current work snapshot. A dated snapshot is evidence of that revision, not an instruction to overwrite a newer branch.
 
-## 1. Use the Development Server During Agent Sessions
+Before editing, identify the repository, branch, commit, and working-tree changes:
 
-- Use `pnpm dev` while iterating on UI and content.
-- Do **not** run `pnpm build` inside an interactive agent session unless explicitly asked.
-- Production builds are allowed in CI, Vercel, or a dedicated verification pass.
-- If HMR behaves oddly, restart the dev server instead of forcing a build.
-
-## 2. Keep Dependencies and Lockfile in Sync
-
-This repo uses pnpm.
-
-When dependencies change:
-
-1. update `package.json`,
-2. run `pnpm install`,
-3. commit the refreshed `pnpm-lock.yaml`,
-4. run `pnpm lint`,
-5. verify the deployment workflow or Vercel build.
-
-Do not leave `package.json` and `pnpm-lock.yaml` out of sync.
-
-Current security intent:
-
-- keep Next.js and React on patched versions for React Server Components advisories,
-- avoid broad major-version jumps unless needed,
-- prefer a minimal security patch plus clean lockfile refresh.
-
-## 3. Heavy-Traffic Website Rules
-
-The website should remain edge-first and cache-forward.
-
-Preserve:
-
-- immutable cache headers for Next.js static assets,
-- immutable cache headers for public assets and logos,
-- short cache for `/health.json`,
-- stale-while-revalidate for normal public pages,
-- basic browser security headers.
-
-Do not add dynamic proof workloads directly to the marketing front door unless they have
-explicit cache and rate-limit behavior.
-
-## 4. SKYGRID / AWS Environment Wiring
-
-The site may expose public, non-secret environment values only.
-
-Expected Vercel aliases:
-
-```text
-aws_region
-skygrid_api_base
-skygrid_health_url
+```powershell
+git remote -v
+git branch --show-current
+git rev-parse HEAD
+git status --short --branch
 ```
 
-Expected public env mappings:
+Use a dedicated feature branch or worktree for each independent task. Preserve other tasks' changes. Do not move work between these repositories merely because both contain SKYGRID files. Resolve each PR's actual head and base; a successful check on another commit does not validate the current head.
 
-```text
-NEXT_PUBLIC_SKYGRID_MODE
-NEXT_PUBLIC_SKYGRID_NETWORK
-NEXT_PUBLIC_AWS_REGION
-NEXT_PUBLIC_SKYGRID_API_BASE
-NEXT_PUBLIC_SKYGRID_HEALTH_URL
+## Project boundaries
+
+- Keep SKYGRID emergency communications, financial transaction preflight, Speak, Jaxon's Aura, and Whisper Breaker identifiable by their own paths and purpose.
+- Communication messages may mention amounts and receipt references. That does not authorize transferring funds or forwarding a structured transaction request.
+- PNPK transaction previews and test receipts are unsigned simulations unless a separately authorized execution path and its evidence establish otherwise.
+- Preserve independent application state, permissions, Stop/revoke/delete controls, private evidence, and explicit device selection. A shared repository or local launcher is not permission to share runtime credentials or content.
+- Keep the intentional Jaxon Node 22 runtime separate from the Node 24 project/CI requirement. Do not copy container configuration from a different branch without checking its effective mounts, network, user, ports, and evidence volume.
+- Container restrictions take effect when that container is rebuilt. Do not describe committed configuration as proof that an already-running container has changed.
+
+## Bluetooth visibility
+
+Check all Bluetooth capabilities and available connections exposed by the execution device. If an adapter and discovery interface are available, use a bounded discovery and report its scope. Report an unavailable interface honestly; a cloud environment cannot establish what is connected to the user's phone or computer. Discovery does not authorize automatic pairing, connection, recording, or data forwarding. Keep device identifiers out of public logs and commits.
+
+## Development and validation
+
+Use Node 24.x for this repository. Use the exact pnpm version in `package.json`; do not introduce a conflicting version in another workflow. Install dependencies only after selecting the intended Node runtime.
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm test
+pnpm build
+git diff --check
 ```
 
-Never commit AWS keys, Vercel tokens, wallet secrets, API keys, or `.env` files.
+Run checks relevant to the change. For dependency, TypeScript configuration, or CI repairs, verify the full existing test and typecheck paths; build the website when the change can affect its build. Keep synthetic test output in temporary directories. Do not erase retained evidence to make a test pass.
 
-## 5. Proof-First Public Language
+Use the user's existing authorization for routine reversible work. Deployments, payments, signing, provisioning, production routing, and messages to external recipients need authorization appropriate to the actual action. Read [the permission doctrine](docs/training/skygrid-permission-doctrine.md) when changing application network behavior; its UI controls are not a reason to repeatedly ask permission for already-authorized repository inspection and fixes.
 
-Use proof-forward language.
+## Evidence and handoff
 
-Safe wording:
+Record repository, branch, full commit SHA, file paths, verification command/run, timestamp, and result. Distinguish requested, implemented, tested, merged, deployed, and observed-live states. Skipped checks are not passes. An unkeyed SHA-256 checksum detects changes but does not authenticate an operator, prove settlement, or establish revenue.
 
-> SKYGRID Option B is a local-first, cloud-reserve validation architecture with an
-> edge-cached website front door and public health manifest.
-
-Avoid unsupported claims such as:
-
-- guaranteed uptime without test results,
-- fully live national deployment,
-- automatic exchange execution,
-- wallet movement,
-- swaps,
-- staking,
-- hidden mining,
-- production AWS execution before workflow proof exists.
-
-## 6. Safety Boundary
-
-This repo may describe validation, routing, architecture, proof artifacts, pilot access,
-and website readiness.
-
-This repo must not implement or advertise:
-
-- wallet movement,
-- token swaps,
-- bridge transfers,
-- hidden mining,
-- exchange trades,
-- surveillance features,
-- secret collection.
-
-## 7. Agent Execution Training
-
-Agents should act like careful release engineers, not autonomous operators.
-
-Default behavior:
-
-- inspect the current file before editing it,
-- keep changes small and reviewable,
-- prefer one concern per commit,
-- explain verification evidence in commit messages or PR notes,
-- leave rollback paths intact,
-- preserve existing naming unless the task explicitly asks for a rename.
-
-Do not:
-
-- invent live network status,
-- claim a deployment succeeded without CI, Vercel, or health endpoint proof,
-- convert advisory routing copy into claims of automatic carrier-grade failover,
-- move secrets into client-side code,
-- replace verified public language with hype.
-
-## 8. SkyGrid Routing and Failover Language
-
-SkyGrid public copy should describe routing as advisory, testable, and evidence-backed.
-
-Allowed concepts:
-
-- failover recommendation,
-- endpoint health checks,
-- region comparison,
-- public health manifest,
-- dispatcher demo mode,
-- local-first validation,
-- cloud-reserve fallback,
-- edge-cached public front door.
-
-Require explicit proof before claiming:
-
-- automated OS-level network switching,
-- carrier production integration,
-- live emergency dispatch authority,
-- national or global production coverage,
-- guaranteed bandwidth savings,
-- guaranteed income or yield.
-
-## 9. Issue-to-Commit Discipline
-
-When a task mentions Linear, GitHub Issues, Postman, Vercel, AWS, or B12:
-
-1. identify the specific blocker,
-2. make the smallest code or documentation change that reduces that blocker,
-3. add or update a test when the behavior is executable,
-4. keep public wording aligned with verified evidence,
-5. commit with a conventional message.
-
-Preferred commit prefixes:
-
-- `docs:` for public copy, architecture notes, and agent guidance,
-- `fix:` for broken behavior,
-- `test:` for verification coverage,
-- `chore:` for dependency, CI, and repo maintenance,
-- `feat:` only when user-visible capability is added.
-
-## 10. CI and Verification Gates
-
-The repository CI currently installs dependencies with pnpm and runs `pnpm run lint`.
-Agents should keep this path green.
-
-Before claiming completion, verify as much of the following as the environment allows:
-
-1. `pnpm install --frozen-lockfile`,
-2. `pnpm run lint`,
-3. `pnpm test` when executable behavior changes,
-4. Vercel build or deployment status when deployment behavior changes,
-5. `/health.json` after deploy when public health status is touched.
-
-If verification cannot be run, state exactly what was not verified and why.
-
-## 11. Content Architecture Rules
-
-The site should remain understandable to a first-time visitor in under one minute.
-
-Public pages should answer:
-
-- what SkyGrid is,
-- what problem it solves,
-- what is live versus planned,
-- what proof exists,
-- how a pilot partner can engage.
-
-Avoid burying key proof, contact paths, or health indicators behind vague slogans.
-
-## 12. Useful Commands
-
-| Command | Purpose |
-| --- | --- |
-| `pnpm dev` | Start the Next.js dev server with HMR. |
-| `pnpm install` | Refresh dependencies and `pnpm-lock.yaml`. |
-| `pnpm lint` | Run the TypeScript check configured for this repo. |
-| `pnpm test` | Run the repository test suite. |
-| `pnpm build` | Production build; use in CI/Vercel or explicit verification only. |
-| `pnpm endpoint:matrix` | Generate the endpoint matrix artifact when endpoint configuration changes. |
-
-## 13. Recommended Next Verification
-
-After dependency/security changes, verify:
-
-1. `pnpm install --frozen-lockfile` passes,
-2. `pnpm lint` passes,
-3. Vercel build passes,
-4. `/health.json` is reachable after deploy,
-5. cache headers are present on static assets and public pages.
-
-When in doubt, preserve deployability and create a small reviewable change instead of a
-large mixed-purpose commit.
+Use `America/Los_Angeles` for daily reports and preserve UTC timestamps for machine evidence. Keep original logs unchanged. Summarize failures and add new evidence instead of rewriting historical results. A public RPC observation does not establish node ownership, consensus participation, rewards, or customer income.

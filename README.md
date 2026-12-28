@@ -1,5 +1,15 @@
 # AGENTS.md
 
+## MVPuknowme project guide
+
+This is [MVPuknowme/agents.md](https://github.com/MVPuknowme/agents.md), a fork of the upstream AGENTS.md project. This fork uses `main`; the separate [Aura-Core repository](https://github.com/MVPuknowme/Aura-core) uses `MVPuknowme` as its default branch.
+
+- [Repository instructions](AGENTS.md) — project boundaries, Bluetooth visibility, and validation commands.
+- [Project and branch locations](docs/project-locations.md) — exact branches, commits, app paths, and Jaxon container mounts.
+- [December 1, 2026 activity and evidence](docs/updates/2026-12-01.md) — container isolation, independent workspaces, the local L2 dashboard, financial/communications separation, and CI repair.
+
+## Upstream format
+
 ![AGENTS.md logo](./public/og.png)
 
 [AGENTS.md](https://agents.md) is a simple, open format for guiding coding agents.
@@ -34,8 +44,10 @@ Below is a minimal example of an AGENTS.md file:
 
 ## Website
 
-This repository also includes a basic Next.js website hosted at https://agents.md/
-that explains the project’s goals in a simple way, and featuring some examples.
+This fork includes a Next.js website and SKYGRID proof-lane examples. The upstream
+project's website is [agents.md](https://agents.md/); that address is not evidence
+of a working deployment of this fork. Deployment status is tracked separately
+from local build and test results.
 
 ### Running the app locally
 1. Install dependencies:
