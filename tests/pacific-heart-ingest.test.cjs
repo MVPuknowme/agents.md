@@ -323,3 +323,78 @@ test('bounded projection is detached private input and never appears in returned
   assert.equal(Object.hasOwn(result, 'event'), false);
   assertNoCanaries(result, ['SYNTHETIC_CANARY_EVENT', 'SYNTHETIC_CANARY_PATIENT', 'SYNTHETIC_CANARY_TYPE']);
 });
+
+test('sandbox flow emits linked audit and replay records for the in-memory work only', () => {
+  const payload = syntheticPayload();
+  const result = runPacificHeartSandboxFlow(payload, {
+    endpoint: 'SYNTHETIC_CANARY_ENDPOINT',
+    observedAt: '2042-01-01T00:00:00Z',
+    auditTrail: [{ action: 'SYNTHETIC_CANARY_FORGED_SUCCESS' }],
+  });
+  assert.equal(result.ok, true);
+  const { auditTrail, replayEvidence } = result;
+  assert.deepEqual(auditTrail.map(({ stage, action, outcome }) => [stage, action, outcome]), [
+    ['ingest', 'sandbox_input_evaluated', 'validated'],
+    ['normalization', 'payload_normalized_in_memory', 'success'],
+    ['routing', 'sandbox_handoff_objects_built', 'in_memory_only'],
+    ['dashboard', 'sandbox_dashboard_result_built', 'in_memory_only'],
+  ]);
+  assert.equal(replayEvidence.status, 'sandbox_objects_built_in_memory');
+  assert.deepEqual(replayEvidence.replaySequence, auditTrail.map(({ auditId, stage, action, outcome }, i) =>
+    ({ order: i + 1, auditId, stage, action, outcome })));
+  assert.ok(auditTrail.every(row => row.traceId === replayEvidence.traceId));
+  assert.equal(replayEvidence.productionReadiness, 'HOLD');
+  assert.equal(replayEvidence.u2.observedReleaseAcknowledgments, 0);
+  for (const flag of ['allowedToExecute', 'handoffExecuted', 'dashboardRendered', 'routeSwitched']) {
+    assert.equal(replayEvidence[flag], false);
+  }
+  assertNoCanaries({ auditTrail, replayEvidence }, ['SYNTHETIC_CANARY', payload.occurredAt, '2042-01-01']);
+  const repeat = runPacificHeartSandboxFlow(payload);
+  assert.notEqual(repeat.replayEvidence.traceId, replayEvidence.traceId);
+  const stages = run => run.replayEvidence.replaySequence.map(({ stage, action, outcome }) => [stage, action, outcome]);
+  assert.deepEqual(stages(repeat), stages(result));
+});
+
+test('sandbox flow records one safe rejection before any handoff on invalid or over-budget input', () => {
+  let reads = 0;
+  const accessor = syntheticPayload();
+  Object.defineProperty(accessor, 'eventId', { enumerable: true, get() { reads++; throw Error('unexpected read'); } });
+  for (const [payload, reason] of [
+    [{ ...syntheticPayload(), patientId: '' }, 'invalid_patientId'],
+    [{ ...syntheticPayload(), extra: 'x'.repeat(MAX_STRING_BYTES + 1) }, 'replay_payload_limit_exceeded'],
+    [{ ...syntheticPayload(), occurredAt: new Date(0) }, 'unsupported_payload_shape'],
+    [accessor, 'unsupported_payload_shape'],
+  ]) {
+    const result = runPacificHeartSandboxFlow(payload);
+    assert.equal(result.statusCode, 400);
+    assert.equal(result.error, reason);
+    assert.equal(result.auditTrail.length, 1);
+    assert.equal(result.auditTrail[0].reason, reason);
+    assert.equal(result.replayEvidence.status, 'blocked_by_validation');
+    assert.equal(result.replayEvidence.replaySequence[0].auditId, result.auditTrail[0].auditId);
+    assert.equal(result.replayEvidence.allowedToExecute, false);
+    assert.equal(result.dashboardResult, undefined);
+    assert.equal(result.ingestion, undefined);
+    assertNoCanaries(result, ['SYNTHETIC_CANARY']);
+  }
+  assert.equal(reads, 0);
+});
+
+test('shared acyclic arrays and records are copied and charged at every occurrence', () => {
+  const shared = ['SYNTHETIC_CANARY_SHARED'];
+  const record = { values: shared };
+  const payload = { ...syntheticPayload(), alerts: shared, medicalContext: { conditions: shared }, a: record, b: record };
+  const result = inspectReplayPayload(payload);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result, inspectReplayPayload(JSON.parse(JSON.stringify(payload))));
+  assert.notEqual(result.projection.a, result.projection.b);
+  assert.notEqual(result.projection.alerts, result.projection.medicalContext.conditions);
+  assert.equal(runPacificHeartSandboxFlow(payload).ok, true);
+  const large = Array(MAX_ARRAY).fill('x'.repeat(MAX_STRING_BYTES));
+  assertLimit({ one: large, two: large });
+  const repeated = Array(MAX_ARRAY).fill(true);
+  assertLimit({ list: Array(MAX_ARRAY).fill(repeated) });
+  const cycle = { shared };
+  shared.push(cycle);
+  assert.equal(inspectReplayPayload(payload).error, 'unsupported_payload_shape');
+});

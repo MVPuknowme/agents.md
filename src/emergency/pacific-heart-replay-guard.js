@@ -6,7 +6,9 @@ const MAX_ARRAY = 16;
 const MAX_STRING_BYTES = 512;
 
 function inspectReplayPayload(payload) {
-  const seen = new WeakSet();
+  // Only an ancestor reference is a cycle. Revisit shared siblings so each
+  // copy contributes to the same depth, node and byte budgets as parsed JSON.
+  const ancestors = new WeakSet();
   let nodes = 0;
   let bytes = 0;
   const fail = error => ({ ok: false, error });
@@ -25,7 +27,7 @@ function inspectReplayPayload(payload) {
       return budget() ? { ok: true, value } : fail('replay_payload_limit_exceeded');
     }
     if (typeof value === 'boolean') { bytes += value ? 4 : 5; return budget() ? { ok: true, value } : fail('replay_payload_limit_exceeded'); }
-    if (typeof value !== 'object' || seen.has(value)) return fail('unsupported_payload_shape');
+    if (typeof value !== 'object' || ancestors.has(value)) return fail('unsupported_payload_shape');
     const array = Array.isArray(value);
     const prototype = Object.getPrototypeOf(value);
     if ((!array && prototype !== Object.prototype && prototype !== null) ||
@@ -39,7 +41,7 @@ function inspectReplayPayload(payload) {
         if (!field || !field.enumerable || !Object.hasOwn(field, 'value')) return fail('unsupported_payload_shape');
       }
     }
-    seen.add(value);
+    ancestors.add(value);
     // Only this bounded projection reaches the original normalizer. Hidden
     // properties/accessors and input prototypes are never passed through.
     const projection = array ? [] : Object.create(null);
@@ -58,6 +60,7 @@ function inspectReplayPayload(payload) {
       if (!result.ok) return result;
       projection[key] = result.value;
     }
+    ancestors.delete(value);
     return budget() ? { ok: true, value: projection } : fail('replay_payload_limit_exceeded');
   }
   if (!payload || typeof payload !== 'object' || Array.isArray(payload) || Buffer.isBuffer(payload)) return fail('payload_must_be_object');

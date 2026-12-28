@@ -118,30 +118,46 @@ Verification run on 2026-05-29 UTC:
 
 This evidence demonstrates the sandbox validation path only. It does not claim live emergency dispatch authority, production Pacific Heart integration, or a deployed medical ingest endpoint.
 
-## MVP-63 offline audit and modeled replay
+## MVP-63 offline audit and replay
 
-`buildSandboxIncidentEvidence(payload)` adds an in-memory audit trail and a
-reviewable model of the validation sequence. It calls the existing normalizer
-and validator on a bounded projection of the input. It does not call the
-dashboard or handoff builders, render a dashboard, queue a message, dispatch a
-responder, persist an incident, or authenticate a captured source incident.
-Routing and dashboard stages explicitly report `not_performed`. Readiness is
-always `HOLD`, execution flags are false, and the u=2 release acknowledgment
-count remains zero. The original normalization, priority, sandbox-flow and
-handoff helpers retain their existing behavior and may contain input values in
-their returned objects; those objects are not the new audit format.
+`runPacificHeartSandboxFlow(payload)` now returns `auditTrail` and
+`replayEvidence` alongside its existing result. Both fields describe the same
+attempt. The flow inspects the input once and validates the bounded copy before
+building any sandbox objects. A rejection returns one linked ingest record with
+a fixed reason and no handoff or dashboard result.
 
-The new audit metadata uses fixed fields: structural presence flags and a fixed
-list of recognized vital names. It omits input identifiers, exact input times,
+| Entry point and result | Evidence status | Routing and dashboard |
+| --- | --- | --- |
+| Successful sandbox flow | `sandbox_objects_built_in_memory` | Local handoff and dashboard objects were built in memory. |
+| Successful standalone `buildSandboxIncidentEvidence(payload)` | `modeled_sandbox_sequence_only` | Both stages report `not_performed`. |
+| Rejection from either entry point | `blocked_by_validation` | Neither stage runs. |
+
+To replay a synthetic fixture locally, call the flow again with the same
+fixture and compare the ordered stage, action and outcome fields in
+`replayEvidence.replaySequence`. Each attempt gets a fresh trace ID. Match the
+sequence's audit IDs to entries in that attempt's `auditTrail`. The review
+metadata alone cannot reconstruct the input.
+
+Only use the two new fields for audit review. The original `evidence`,
+ingestion, dashboard and handoff objects can contain input values, including
+identifiers. Never log the full result. Neither entry point sends a handoff,
+renders a dashboard, changes a route, persists an incident or authorizes
+dispatch. Production readiness stays `HOLD`, execution flags stay false and
+the independent release acknowledgment count stays at zero of two.
+
+The audit metadata contains structural presence flags and a fixed list of
+recognized vital names. It omits input identifiers, exact input times,
 numeric values, freeform strings, arbitrary property names and patient hashes.
 This is an omission policy, not a claim of certified deidentification or
 PHI-free data. Generated trace IDs are random observation identifiers, unrelated
 to patient or incident fields. Generated observation timestamps and sequence
 links support local review, but provide no durable storage, immutable logging,
 source authenticity, captured-incident identity or real replay guarantee.
-Caller-supplied audit trails and observation-time options are ignored.
+Caller-supplied audit trails and observation-time options cannot set the
+audit record's generated timestamp. The legacy result still supports an
+observation-time override.
 
-`inspectReplayPayload` bounds the added offline wrapper before normalization:
+`inspectReplayPayload` bounds both offline entry points before normalization:
 16,384 structural bytes, depth 8 (root depth 0), 256 visited values, 32 enumerable
 own keys per record, 16 array entries and 512 UTF-8 bytes per key or string.
 Structural bytes count the visited projection's JSON punctuation, keys and
@@ -149,22 +165,24 @@ primitive values; they are not a wire-size or parser-memory measurement.
 Nonfinite numbers, cycles, custom prototypes, enumerable accessors, sparse
 arrays, enumerable non-index array properties and dangerous property names are
 rejected with fixed errors. Arrays must contain dense enumerable own data
-indices. Only enumerable own data fields
-enter fresh records/arrays. Hidden fields are omitted, so a hidden required
-alias is treated as missing and hidden optional arrays cannot reach the
+indices. Shared acyclic arrays and records are copied independently. Each
+occurrence consumes the full traversal and byte budget for its contents.
+Only enumerable own data fields enter fresh records and arrays. A hidden
+required alias is treated as missing. Hidden optional arrays cannot reach the
 normalizer. The private projection may contain sensitive values and must not be
 logged or copied into evidence. Limit failures produce constant metadata and
-never fall back to reading the original input. These limits apply to this new
-wrapper, not to direct calls to the preserved normalizer or sandbox-flow
-helpers. The wrapper expects locally supplied JSON-like data; it is not a
-security membrane for hostile JavaScript proxies or modified global builtins,
-and cannot undo the cost of a caller's earlier parsing/allocation.
+never fall back to reading the original input. Direct calls to the
+low-level normalizer are outside these limits. Both offline entry points
+expect locally supplied JSON-like data. In particular, the sandbox flow now
+rejects JavaScript Date objects. Pass an ISO timestamp string instead.
+The guard assumes ordinary objects and unmodified builtins. Its limits
+apply after the caller has parsed or allocated the input.
 The budgets bound visited fields, projection allocation and subsequent
-normalization; JavaScript's own enumeration of a prebuilt object can perform
+normalization. JavaScript may enumerate a prebuilt object and perform
 work before the loop reaches a rejection. No total CPU or memory guarantee is
 made for arbitrary enormous objects supplied by a local caller.
 
-This repair is based on current main `fbdad4a98c7b0066b9a82444d7cf5b3ddf8f2ccc`.
+This repair is based on main at `fbdad4a98c7b0066b9a82444d7cf5b3ddf8f2ccc`.
 It preserves that base's deleted ingest API route, adds no public replay route,
 and preserves `.env*` ignore rules, runtime/package configuration and workflows.
 The earlier PR's HTTP body/quota design is outside this offline repair. The
@@ -176,7 +194,11 @@ Run the focused offline regressions with:
 
 ```sh
 node --test tests/pacific-heart-ingest.test.cjs
+python3 -B -m unittest discover -s tests -p test_json_syntax.py
 ```
+
+The local pre-commit hook also checks tracked JSON syntax. It rejects unquoted
+`NaN`, `Infinity` and `-Infinity` while allowing those words in strings.
 
 The regression additions use invented canaries only. They verify omission and
 rejection behavior, exact/over input budgets, alias observations, hidden/getter

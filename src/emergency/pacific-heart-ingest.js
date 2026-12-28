@@ -277,7 +277,8 @@ function buildSkyGridHandoff(payload) {
 function runPacificHeartSandboxFlow(payload, options = {}) {
   const observedAt = normalizeIsoTimestamp(options.observedAt) ?? new Date().toISOString();
   const endpoint = options.endpoint ?? SANDBOX_ENDPOINT;
-  const validation = validatePacificHeartPayload(payload);
+  const evaluation = evaluateSandboxInput(payload);
+  const { validation } = evaluation;
 
   if (!validation.ok) {
     return {
@@ -286,6 +287,7 @@ function runPacificHeartSandboxFlow(payload, options = {}) {
       statusCode: 400,
       observedAt,
       error: validation.error,
+      ...recordSandboxEvidence(evaluation),
       evidence: {
         timestamp: observedAt,
         endpoint,
@@ -307,6 +309,7 @@ function runPacificHeartSandboxFlow(payload, options = {}) {
     ingestion: handoff,
     dashboardResult,
     responderHandoff,
+    ...recordSandboxEvidence(evaluation, { sandboxObjectsBuilt: true }),
     evidence: {
       timestamp: observedAt,
       endpoint,
@@ -342,8 +345,8 @@ const sandboxPayload = {
   },
 };
 
-// Audit additions intentionally retain the current-base normalization, priority
-// and handoff functions above. This metadata is not a clinical-data store.
+// Only the fixed audit fields below are for review. The sandbox's original
+// result objects may contain input values and must stay out of the audit log.
 const { randomUUID } = require('node:crypto');
 const { inspectReplayPayload, MAX_STRING_BYTES } = require('./pacific-heart-replay-guard');
 const AUDIT_SCHEMA_VERSION = 'pacific-heart-audit-v2';
@@ -400,18 +403,35 @@ function redactPacificHeartForAudit(payload) {
   return bounded.ok ? projectAuditMetadata(bounded.projection) : rejectedAuditMetadata();
 }
 
-function buildSandboxIncidentEvidence(payload) {
+function evaluateSandboxInput(payload) {
   const bounded = inspectReplayPayload(payload);
   const validation = bounded.ok ? validatePacificHeartPayload(bounded.projection) : { ok: false, error: bounded.error };
+  const safePayload = bounded.ok ? projectAuditMetadata(bounded.projection) : rejectedAuditMetadata();
+  return { validation, safePayload };
+}
+
+// Private to this module. Never accept execution claims or times from options.
+function recordSandboxEvidence({ validation, safePayload }, { sandboxObjectsBuilt = false } = {}) {
   const traceId = randomUUID();
   const observedAt = new Date().toISOString();
-  const safePayload = bounded.ok ? projectAuditMetadata(bounded.projection) : rejectedAuditMetadata();
-  const stages = validation.ok ? [
-    ['ingest', 'sandbox_input_evaluated', 'validated'],
-    ['normalization', 'payload_normalized_in_memory', 'success'],
-    ['routing', 'handoff_execution_not_performed', 'not_performed'],
-    ['dashboard', 'dashboard_rendering_not_performed', 'not_performed'],
-  ] : [['ingest', 'payload_rejected', 'rejected']];
+  const stages = [];
+  let status;
+  if (!validation.ok) {
+    status = 'blocked_by_validation';
+    stages.push(['ingest', 'payload_rejected', 'rejected']);
+  } else {
+    stages.push(['ingest', 'sandbox_input_evaluated', 'validated'],
+      ['normalization', 'payload_normalized_in_memory', 'success']);
+    if (sandboxObjectsBuilt) {
+      status = 'sandbox_objects_built_in_memory';
+      stages.push(['routing', 'sandbox_handoff_objects_built', 'in_memory_only'],
+        ['dashboard', 'sandbox_dashboard_result_built', 'in_memory_only']);
+    } else {
+      status = 'modeled_sandbox_sequence_only';
+      stages.push(['routing', 'handoff_execution_not_performed', 'not_performed'],
+        ['dashboard', 'dashboard_rendering_not_performed', 'not_performed']);
+    }
+  }
   const auditTrail = stages.map(([stage, action, outcome], index) => ({
     auditId: `${traceId}:${index + 1}`, traceId, schemaVersion: AUDIT_SCHEMA_VERSION,
     observedAt, source: SANDBOX_SOURCE, stage, action, outcome,
@@ -422,7 +442,7 @@ function buildSandboxIncidentEvidence(payload) {
     replayEvidence: {
       replayId: `replay_${traceId}`, traceId, schemaVersion: AUDIT_SCHEMA_VERSION,
       source: SANDBOX_SOURCE, lane: 'skygrid-emergency-intake-sandbox',
-      status: validation.ok ? 'modeled_sandbox_sequence_only' : 'blocked_by_validation',
+      status,
       sourceIncidentIdentityVerified: false,
       replaySequence: auditTrail.map(({ auditId, stage, action, outcome }, index) => ({ order: index + 1, auditId, stage, action, outcome })),
       evidenceReview: {
@@ -435,6 +455,10 @@ function buildSandboxIncidentEvidence(payload) {
       u2: { requiredIndependentParties: 2, observedReleaseAcknowledgments: 0 },
     },
   };
+}
+
+function buildSandboxIncidentEvidence(payload) {
+  return recordSandboxEvidence(evaluateSandboxInput(payload));
 }
 
 function buildSandboxAuditTrail(payload) {

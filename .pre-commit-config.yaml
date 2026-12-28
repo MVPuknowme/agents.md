@@ -7,7 +7,6 @@ repos:
       - id: json-syntax
         name: Check tracked JSON syntax
         language: python
-        entry: >-
-          python -c 'import json, pathlib, sys; [json.loads(pathlib.Path(p).read_text(encoding="utf-8")) for p in sys.argv[1:]]'
+        entry: python -I scripts/check-json.py
         types: [file]
         files: '\.json$'
