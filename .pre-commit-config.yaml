@@ -1,0 +1,12 @@
+# JSON syntax only; Node 24 type-checks and tests remain in GitHub CI.
+ci:
+  autofix_prs: false
+repos:
+  - repo: local
+    hooks:
+      - id: json-syntax
+        name: Check tracked JSON syntax
+        language: python
+        entry: python -I scripts/check-json.py
+        types: [file]
+        files: '\.json$'

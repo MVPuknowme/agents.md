@@ -277,7 +277,8 @@ function buildSkyGridHandoff(payload) {
 function runPacificHeartSandboxFlow(payload, options = {}) {
   const observedAt = normalizeIsoTimestamp(options.observedAt) ?? new Date().toISOString();
   const endpoint = options.endpoint ?? SANDBOX_ENDPOINT;
-  const validation = validatePacificHeartPayload(payload);
+  const evaluation = evaluateSandboxInput(payload);
+  const { validation } = evaluation;
 
   if (!validation.ok) {
     return {
@@ -286,6 +287,7 @@ function runPacificHeartSandboxFlow(payload, options = {}) {
       statusCode: 400,
       observedAt,
       error: validation.error,
+      ...recordSandboxEvidence(evaluation),
       evidence: {
         timestamp: observedAt,
         endpoint,
@@ -307,6 +309,7 @@ function runPacificHeartSandboxFlow(payload, options = {}) {
     ingestion: handoff,
     dashboardResult,
     responderHandoff,
+    ...recordSandboxEvidence(evaluation, { sandboxObjectsBuilt: true }),
     evidence: {
       timestamp: observedAt,
       endpoint,
@@ -342,6 +345,131 @@ const sandboxPayload = {
   },
 };
 
+// Only the fixed audit fields below are for review. The sandbox's original
+// result objects may contain input values and must stay out of the audit log.
+const { randomUUID } = require('node:crypto');
+const { inspectReplayPayload, MAX_STRING_BYTES } = require('./pacific-heart-replay-guard');
+const AUDIT_SCHEMA_VERSION = 'pacific-heart-audit-v2';
+const PRODUCTION_AUDIT_RISKS = Object.freeze([
+  'in_memory_metadata_is_not_an_immutable_audit_store',
+  'source_authenticity_and_deidentification_are_not_verified',
+  'modeled_stages_are_not_dispatch_handoff_or_dashboard_execution',
+  'production_authority_retention_access_and_revocation_controls_remain_required',
+]);
+
+function auditField(value, key) {
+  if (!isObject(value)) return undefined;
+  const field = Object.getOwnPropertyDescriptor(value, key);
+  return field && Object.hasOwn(field, 'value') ? field.value : undefined;
+}
+
+function auditStringPresent(...values) {
+  return values.some(value => typeof value === 'string' && value.length <= MAX_STRING_BYTES &&
+    Buffer.byteLength(value) <= MAX_STRING_BYTES && value.trim() !== '');
+}
+
+function projectAuditMetadata(payload) {
+  const event = isObject(auditField(payload, 'event')) ? auditField(payload, 'event') : payload;
+  const vitals = isObject(auditField(event, 'vitals')) ? auditField(event, 'vitals') : auditField(payload, 'vitals');
+  const patient = auditField(payload, 'patient');
+  const aliases = {
+    heartRateBpm: ['heartRateBpm', 'heart_rate_bpm', 'hr'],
+    bloodPressureSystolic: ['bloodPressureSystolic', 'blood_pressure_systolic', 'bp_systolic'],
+    bloodPressureDiastolic: ['bloodPressureDiastolic', 'blood_pressure_diastolic', 'bp_diastolic'],
+    glucoseMgDl: ['glucoseMgDl', 'glucose_mg_dl', 'glucose'],
+    oxygenSaturationPct: ['oxygenSaturationPct', 'oxygen_saturation_pct', 'spo2'],
+  };
+  return {
+    payloadShape: Array.isArray(payload) ? 'array' : payload === null ? 'null' : typeof payload,
+    eventIdPresent: auditStringPresent(auditField(event, 'eventId'), auditField(event, 'event_id'), auditField(event, 'id')),
+    patientIdPresent: auditStringPresent(auditField(event, 'patientId'), auditField(event, 'patient_id'), auditField(patient, 'patientId'), auditField(patient, 'id')),
+    eventTypePresent: auditStringPresent(auditField(event, 'eventType'), auditField(event, 'event_type'), auditField(event, 'type')),
+    inputTimePresent: auditField(event, 'occurredAt') !== undefined || auditField(event, 'occurred_at') !== undefined || auditField(event, 'timestamp') !== undefined || auditField(payload, 'receivedAt') !== undefined,
+    vitalKeys: Object.keys(aliases).filter(name => aliases[name].some(key => auditField(vitals, key) !== undefined)),
+    alertsPresent: Array.isArray(auditField(event, 'alerts')) || Array.isArray(auditField(payload, 'alerts')),
+    locationPresent: isObject(auditField(event, 'location')) || isObject(auditField(payload, 'location')),
+    medicalContextPresent: isObject(auditField(payload, 'medical')) || isObject(auditField(payload, 'medicalContext')),
+    privacyBoundary: 'input_values_identifiers_times_free_text_and_unknown_keys_omitted',
+  };
+}
+
+function rejectedAuditMetadata() {
+  return { inputInspection: 'not_inspected_after_shape_or_limit_rejection',
+    privacyBoundary: 'input_values_omitted' };
+}
+
+function redactPacificHeartForAudit(payload) {
+  const bounded = inspectReplayPayload(payload);
+  return bounded.ok ? projectAuditMetadata(bounded.projection) : rejectedAuditMetadata();
+}
+
+function evaluateSandboxInput(payload) {
+  const bounded = inspectReplayPayload(payload);
+  const validation = bounded.ok ? validatePacificHeartPayload(bounded.projection) : { ok: false, error: bounded.error };
+  const safePayload = bounded.ok ? projectAuditMetadata(bounded.projection) : rejectedAuditMetadata();
+  return { validation, safePayload };
+}
+
+// Private to this module. Never accept execution claims or times from options.
+function recordSandboxEvidence({ validation, safePayload }, { sandboxObjectsBuilt = false } = {}) {
+  const traceId = randomUUID();
+  const observedAt = new Date().toISOString();
+  const stages = [];
+  let status;
+  if (!validation.ok) {
+    status = 'blocked_by_validation';
+    stages.push(['ingest', 'payload_rejected', 'rejected']);
+  } else {
+    stages.push(['ingest', 'sandbox_input_evaluated', 'validated'],
+      ['normalization', 'payload_normalized_in_memory', 'success']);
+    if (sandboxObjectsBuilt) {
+      status = 'sandbox_objects_built_in_memory';
+      stages.push(['routing', 'sandbox_handoff_objects_built', 'in_memory_only'],
+        ['dashboard', 'sandbox_dashboard_result_built', 'in_memory_only']);
+    } else {
+      status = 'modeled_sandbox_sequence_only';
+      stages.push(['routing', 'handoff_execution_not_performed', 'not_performed'],
+        ['dashboard', 'dashboard_rendering_not_performed', 'not_performed']);
+    }
+  }
+  const auditTrail = stages.map(([stage, action, outcome], index) => ({
+    auditId: `${traceId}:${index + 1}`, traceId, schemaVersion: AUDIT_SCHEMA_VERSION,
+    observedAt, source: SANDBOX_SOURCE, stage, action, outcome,
+    reason: validation.ok ? null : validation.error, safePayload,
+  }));
+  return {
+    auditTrail,
+    replayEvidence: {
+      replayId: `replay_${traceId}`, traceId, schemaVersion: AUDIT_SCHEMA_VERSION,
+      source: SANDBOX_SOURCE, lane: 'skygrid-emergency-intake-sandbox',
+      status,
+      sourceIncidentIdentityVerified: false,
+      replaySequence: auditTrail.map(({ auditId, stage, action, outcome }, index) => ({ order: index + 1, auditId, stage, action, outcome })),
+      evidenceReview: {
+        reportedStages: auditTrail.map(row => row.stage), rawInputValuesOmitted: true,
+        deidentificationVerified: false, sourceAuthenticityVerified: false,
+        immutableAuditStoreVerified: false, productionRisks: PRODUCTION_AUDIT_RISKS,
+      },
+      productionReadiness: 'HOLD', allowedToExecute: false,
+      handoffExecuted: false, dashboardRendered: false, routeSwitched: false,
+      u2: { requiredIndependentParties: 2, observedReleaseAcknowledgments: 0 },
+    },
+  };
+}
+
+function buildSandboxIncidentEvidence(payload) {
+  return recordSandboxEvidence(evaluateSandboxInput(payload));
+}
+
+function buildSandboxAuditTrail(payload) {
+  return buildSandboxIncidentEvidence(payload).auditTrail;
+}
+
+function buildIncidentReplayEvidence(payload) {
+  // Never promote caller-supplied auditTrail claims into execution evidence.
+  return buildSandboxIncidentEvidence(payload).replayEvidence;
+}
+
 module.exports = {
   SANDBOX_ENDPOINT,
   SANDBOX_SOURCE,
@@ -354,4 +482,10 @@ module.exports = {
   buildResponderHandoff,
   buildSkyGridHandoff,
   runPacificHeartSandboxFlow,
+  AUDIT_SCHEMA_VERSION,
+  PRODUCTION_AUDIT_RISKS,
+  redactPacificHeartForAudit,
+  buildSandboxIncidentEvidence,
+  buildSandboxAuditTrail,
+  buildIncidentReplayEvidence,
 };
