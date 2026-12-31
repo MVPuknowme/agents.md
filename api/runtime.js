@@ -13,7 +13,7 @@ const trainingConfig = {
   guardConfig: 'skygrid-sunpay-base-rate-guard',
   pricingDecision: 'HOLD',
   protectedModeTriggers: [
-    'primary_vercel_unhealthy',
+    'primary_origin_unhealthy',
     'postman_newman_route_check_failed',
     'aws_mirror_health_failed',
     'operator_approval_missing',
@@ -32,7 +32,7 @@ const connectedResources = [
   'linear',
   'airtable',
   'postman-newman',
-  'vercel',
+  'nextjs-origin',
   'aws-health-mirror',
   'web3-base-advisory',
 ];
@@ -54,7 +54,7 @@ const requiredRoutes = [
 ];
 
 const readinessGates = [
-  { gate: 'primary_vercel_lane', status: 'pending_external_proof' },
+  { gate: 'primary_origin', status: 'pending_external_proof' },
   { gate: 'postman_newman_route_checks', status: 'pending_external_proof' },
   { gate: 'aws_mirror_health', status: 'pending_external_proof' },
   { gate: 'advisory_language', status: 'configured' },
@@ -75,7 +75,10 @@ function basePayload(route) {
 
 function sendJson(res, body, status = 200) {
   res.status(status).setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=300');
+  const cacheable = status === 200 && !body.quote;
+  res.setHeader('Cache-Control', cacheable
+    ? 'public, max-age=30, s-maxage=60, stale-while-revalidate=300'
+    : 'private, no-store');
   res.json(body);
 }
 
@@ -99,6 +102,7 @@ function route(requestUrl) {
       };
     case '/health.json':
       return {
+        ...require('../public/health.json'),
         ...basePayload(pathname),
         status: 'ok',
         readinessGates,

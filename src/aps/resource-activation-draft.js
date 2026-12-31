@@ -28,7 +28,6 @@ const SUPPORTED_LANES = [
   "lora",
   "azure",
   "railway",
-  "vercel",
   "aws_lambda",
   "aws_dynamodb",
   "aws_s3",
@@ -38,16 +37,16 @@ const SUPPORTED_LANES = [
 ];
 
 const DEFAULT_CANDIDATES = {
-  compute_contribution: ["device_compute", "community_compute", "aws_lambda", "vercel"],
-  compute_request: ["aws_lambda", "vercel", "cloudflare", "community_compute", "device_compute"],
+  compute_contribution: ["device_compute", "community_compute", "aws_lambda"],
+  compute_request: ["aws_lambda", "cloudflare", "community_compute", "device_compute"],
   storage_contribution: ["aws_s3", "aws_dynamodb", "community_compute", "device_compute"],
-  storage_request: ["aws_s3", "aws_dynamodb", "cloudflare", "vercel"],
-  network_failover: ["cloudflare", "local_wifi", "helium", "lora", "vercel"],
+  storage_request: ["aws_s3", "aws_dynamodb", "cloudflare"],
+  network_failover: ["cloudflare", "local_wifi", "helium", "lora"],
   solar_backed_node: ["solar_backup", "device_compute", "community_compute"],
   gas_fee_budget: ["base", "usdc", "x402", "blockscout"],
   token_space_lease: ["base", "usdc", "ton", "blockscout"],
-  platform_resource_discovery: ["cloudflare", "vercel", "aws_lambda", "aws_s3", "base", "blockscout"],
-  edge_performance_lane: ["cloudflare", "vercel", "aws_lambda", "local_wifi"],
+  platform_resource_discovery: ["cloudflare", "aws_lambda", "aws_s3", "base", "blockscout"],
+  edge_performance_lane: ["cloudflare", "aws_lambda", "local_wifi"],
   warehouse_server_lane: ["aws_lambda", "aws_dynamodb", "aws_s3", "community_compute", "device_compute"],
 };
 

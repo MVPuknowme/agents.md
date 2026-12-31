@@ -5,7 +5,7 @@
   "mode": "local-first-cloud-reserve",
   "option": "option-b-local-first-dc-skygrid-reserve",
   "redundancy": {
-    "primary": "Vercel edge / Next.js website",
+    "primary": "Next.js origin",
     "reserve": "AWS / DC SKYGRID reserve compute",
     "localFirst": true,
     "cloudReserve": true
@@ -19,7 +19,7 @@
   },
   "cachePolicy": {
     "staticAssets": "immutable 1 year",
-    "frontDoor": "edge cache with stale-while-revalidate",
+    "frontDoor": "short advisory cache, no shared quote caching",
     "health": "short cache for observability"
   }
 }

@@ -13,7 +13,7 @@ export type ResourceIntent =
 
 export type CandidateLane =
   | 'base' | 'usdc' | 'x402' | 'allbridge' | 'helium' | 'ton' | 'cloudflare' | 'blockscout'
-  | 'local_wifi' | 'lora' | 'azure' | 'railway' | 'vercel' | 'aws_lambda' | 'aws_dynamodb'
+  | 'local_wifi' | 'lora' | 'azure' | 'railway' | 'aws_lambda' | 'aws_dynamodb'
   | 'aws_s3' | 'community_compute' | 'device_compute' | 'solar_backup';
 
 type ScoreAxis = 'latency' | 'uptime' | 'proofReadiness' | 'integrationReadiness' | 'resourceFit' | 'risk';
@@ -33,7 +33,6 @@ const LANE_PROFILES: Record<CandidateLane, LaneProfile> = {
   lora: { latency: 48, uptime: 59, proofReadiness: 62, integrationReadiness: 58, resourceFit: 70, risk: 51 },
   azure: { latency: 86, uptime: 92, proofReadiness: 87, integrationReadiness: 88, resourceFit: 82, risk: 78 },
   railway: { latency: 81, uptime: 84, proofReadiness: 79, integrationReadiness: 85, resourceFit: 78, risk: 72 },
-  vercel: { latency: 89, uptime: 90, proofReadiness: 86, integrationReadiness: 91, resourceFit: 80, risk: 76 },
   aws_lambda: { latency: 88, uptime: 93, proofReadiness: 89, integrationReadiness: 90, resourceFit: 85, risk: 79 },
   aws_dynamodb: { latency: 84, uptime: 94, proofReadiness: 88, integrationReadiness: 87, resourceFit: 83, risk: 77 },
   aws_s3: { latency: 83, uptime: 95, proofReadiness: 91, integrationReadiness: 88, resourceFit: 84, risk: 80 },
@@ -60,6 +59,11 @@ function latencyGrade(latency: number): 'Gold'|'Silver'|'Bronze' { if (latency >
 function band(score: number): 'best'|'strong'|'usable'|'caution'|'avoid' { if (score >= 85) return 'best'; if (score >= 75) return 'strong'; if (score >= 65) return 'usable'; if (score >= 50) return 'caution'; return 'avoid'; }
 
 export function selectAutoDrillResource(input: { intent: ResourceIntent; candidates: CandidateLane[]; }): any {
+  if (typeof input.intent !== 'string' || !Object.hasOwn(INTENT_WEIGHTS, input.intent) ||
+      !Array.isArray(input.candidates) || input.candidates.length === 0 ||
+      input.candidates.some((lane) => typeof lane !== 'string' || !Object.hasOwn(LANE_PROFILES, lane))) {
+    throw new RangeError('Invalid intent or unsupported resource lane');
+  }
   const weights = INTENT_WEIGHTS[input.intent];
   const lanes = [...new Set(input.candidates)].map((lane) => {
     const profile = LANE_PROFILES[lane];

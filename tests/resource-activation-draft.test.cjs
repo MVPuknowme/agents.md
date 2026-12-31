@@ -33,7 +33,7 @@ test('resource activation draft returns deterministic recommendations for identi
   const input = {
     onboarderId: 'onboarder_mvp_56',
     activationType: 'compute_request',
-    candidates: ['aws_lambda', 'vercel', 'device_compute', 'community_compute'],
+    candidates: ['aws_lambda', 'railway', 'device_compute', 'community_compute'],
   };
 
   const first = createResourceActivationDraft(input);
@@ -51,12 +51,12 @@ test('candidate order and duplicates do not change a draft recommendation or ide
   const first = createResourceActivationDraft({
     onboarderId: 'canonical_onboarder',
     activationType: 'compute_request',
-    candidates: ['vercel', 'aws_lambda', 'vercel'],
+    candidates: ['railway', 'aws_lambda', 'railway'],
   });
   const second = createResourceActivationDraft({
     onboarderId: 'canonical_onboarder',
     activationType: 'compute_request',
-    candidates: ['aws_lambda', 'vercel'],
+    candidates: ['aws_lambda', 'railway'],
   });
 
   assert.equal(first.draftId, second.draftId);
@@ -67,7 +67,7 @@ test('solar-backed node scenario prefers solar/device style lanes when candidate
   const draft = createResourceActivationDraft({
     onboarderId: 'solar_onboarder',
     activationType: 'solar_backed_node',
-    candidates: ['aws_lambda', 'solar_backup', 'device_compute', 'vercel'],
+    candidates: ['aws_lambda', 'solar_backup', 'device_compute', 'railway'],
   });
 
   const recommendedLane = draft.recommendedLane.lane;
@@ -103,7 +103,7 @@ test('resource activation draft endpoint validates POST requests and returns com
   const response = invokeHandler({
     onboarderId: 'endpoint_onboarder',
     activationType: 'edge_performance_lane',
-    candidateResourceLanes: ['cloudflare', 'vercel', 'aws_lambda'],
+    candidateResourceLanes: ['cloudflare', 'railway', 'aws_lambda'],
   });
 
   assert.equal(response.statusCode, 200);

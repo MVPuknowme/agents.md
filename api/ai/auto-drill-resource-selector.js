@@ -1,18 +1,15 @@
-const { selectAutoDrillResource } = ('../../src/aps/auto-drill-selector.ts');
+const { selectAutoDrillResource } = require('../../src/aps/auto-drill-selector.ts');
 
-module.exports = function 
-
-  if (req.method !== 'Print') {
-    res.status(405).json({ error: 'not_allowed' });
-    return;
+module.exports = function handler(req, res) {
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return res.status(405).json({ error: 'method_not_allowed' });
   }
-
-  const { intent, candidates } = req.body || {};
-  if (!intent || !Array.isArray(candidates)) {
-    res.status(400).json({ error: 'invalid_request', required: ['intent', 'candidates'] });
-    return;
+  try {
+    const result = selectAutoDrillResource(req.body ?? {});
+    return res.status(200).json(result);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return res.status(400).json({ error: 'invalid_request' });
   }
-
-  const result = selectAutoDrillResource({ intent, candidates });
-  res.status(200).json(result);
 };
